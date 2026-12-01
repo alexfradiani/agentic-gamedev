@@ -1,7 +1,6 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
-#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -46,48 +45,13 @@ struct Image {
     SDL_FRect bounds{};
 };
 
-SDL_FRect visible_bounds(SDL_Surface* surface)
-{
-    // Faint stray pixels outside the sketch should not determine its baseline.
-    constexpr Uint8 minimum_visible_alpha = 8;
-    require_sdl(SDL_LockSurface(surface), "Lock player image");
-    int left = surface->w;
-    int top = surface->h;
-    int right = 0;
-    int bottom = 0;
-    const auto* pixels = static_cast<const Uint8*>(surface->pixels);
-    for (int y = 0; y < surface->h; ++y) {
-        const auto* row = pixels + static_cast<std::size_t>(y) * surface->pitch;
-        for (int x = 0; x < surface->w; ++x) {
-            if (row[static_cast<std::size_t>(x) * 4 + 3] >= minimum_visible_alpha) {
-                left = std::min(left, x);
-                top = std::min(top, y);
-                right = std::max(right, x + 1);
-                bottom = y + 1;
-            }
-        }
-    }
-    SDL_UnlockSurface(surface);
-    return {static_cast<float>(left), static_cast<float>(top),
-            static_cast<float>(right - left), static_cast<float>(bottom - top)};
-}
-
-Image load_image(SDL_Renderer* renderer, const std::filesystem::path& path, bool trim_transparency)
+Image load_image(SDL_Renderer* renderer, const std::filesystem::path& path)
 {
     const std::string filename = path.string();
     Surface surface{SDL_LoadPNG(filename.c_str()), SDL_DestroySurface};
     require_sdl(static_cast<bool>(surface), "Load " + filename);
 
-    SDL_FRect bounds{0, 0, static_cast<float>(surface->w), static_cast<float>(surface->h)};
-    if (trim_transparency) {
-        Surface rgba{SDL_ConvertSurface(surface.get(), SDL_PIXELFORMAT_RGBA32), SDL_DestroySurface};
-        require_sdl(static_cast<bool>(rgba), "Convert " + filename);
-        bounds = visible_bounds(rgba.get());
-        if (bounds.w <= 0 || bounds.h <= 0) {
-            throw std::runtime_error("Player image has no visible pixels: " + filename);
-        }
-    }
-
+    const SDL_FRect bounds{0, 0, static_cast<float>(surface->w), static_cast<float>(surface->h)};
     Texture texture{SDL_CreateTextureFromSurface(renderer, surface.get()), SDL_DestroyTexture};
     require_sdl(static_cast<bool>(texture), "Create texture for " + filename);
     return {std::move(texture), bounds};
@@ -95,20 +59,41 @@ Image load_image(SDL_Renderer* renderer, const std::filesystem::path& path, bool
 
 class Player {
 public:
-    void advance(int direction, double seconds)
+    static constexpr int run_frame_count = 8;
+
+    void advance(double seconds)
     {
-        if (direction != 0) {
-            x_ += direction * speed * seconds;
-            facing_ = direction < 0 ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
+        if (running()) {
+            x_ += direction_ * speed * seconds;
+            run_phase_ = wrap_offset(run_phase_ + run_frames_per_second * seconds, run_frame_count);
         }
     }
 
+    bool set_direction(int direction)
+    {
+        if (direction == direction_) {
+            return false;
+        }
+        direction_ = direction;
+        if (running()) {
+            facing_ = direction_ < 0 ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
+        } else {
+            run_phase_ = 0.0;
+        }
+        return true;
+    }
+
+    bool running() const { return direction_ != 0; }
+    int run_frame() const { return static_cast<int>(run_phase_); }
     double x() const { return x_; }
     SDL_FlipMode facing() const { return facing_; }
 
 private:
     static constexpr double speed = 300.0;
+    static constexpr double run_frames_per_second = 12.0;
+    int direction_ = 0;
     double x_ = 0.0;
+    double run_phase_ = 0.0;
     SDL_FlipMode facing_ = SDL_FLIP_NONE;
 };
 
@@ -132,12 +117,11 @@ public:
     void run()
     {
         draw();
-        int direction = 0;
         Uint64 previous = SDL_GetTicksNS();
         for (;;) {
             SDL_Event event{};
             bool received = false;
-            if (direction == 0) {
+            if (!player_.running()) {
                 require_sdl(SDL_WaitEvent(&event), "Wait for input");
                 received = true;
             } else {
@@ -152,10 +136,10 @@ public:
             }
 
             const Uint64 now = SDL_GetTicksNS();
-            player_.advance(direction, static_cast<double>(now - previous) / SDL_NS_PER_SECOND);
+            player_.advance(static_cast<double>(now - previous) / SDL_NS_PER_SECOND);
             previous = now;
 
-            bool redraw = direction != 0;
+            bool redraw = player_.running();
             while (received) {
                 switch (event.type) {
                 case SDL_EVENT_QUIT:
@@ -180,10 +164,10 @@ public:
             }
 
             const bool* keys = SDL_GetKeyboardState(nullptr);
-            direction = SDL_GetKeyboardFocus() == window_.get()
+            const int direction = SDL_GetKeyboardFocus() == window_.get()
                 ? static_cast<int>(keys[SDL_SCANCODE_RIGHT]) - static_cast<int>(keys[SDL_SCANCODE_LEFT])
                 : 0;
-            if (redraw) {
+            if (player_.set_direction(direction) || redraw) {
                 draw();
             }
         }
@@ -192,8 +176,15 @@ public:
 private:
     void load_assets()
     {
-        sprite_ = load_image(renderer_.get(), asset_directory_ / "player.png", true);
-        background_ = load_image(renderer_.get(), asset_directory_ / "background.png", false);
+        idle_ = load_image(renderer_.get(), asset_directory_ / "player.png");
+        const auto run_path = asset_directory_ / "player-run.png";
+        run_sheet_ = load_image(renderer_.get(), run_path);
+        if (run_sheet_.bounds.w != idle_.bounds.w * Player::run_frame_count ||
+            run_sheet_.bounds.h != idle_.bounds.h) {
+            throw std::runtime_error("Run sheet must contain eight cells matching the idle image: " +
+                                     run_path.string());
+        }
+        background_ = load_image(renderer_.get(), asset_directory_ / "background.png");
     }
 
     void draw()
@@ -241,10 +232,13 @@ private:
                     "Draw ground edge");
 
         const float player_height = screen_height * 0.16f;
-        const float player_width = player_height * sprite_.bounds.w / sprite_.bounds.h;
+        SDL_FRect pose = idle_.bounds;
+        const Image& artwork = player_.running() ? run_sheet_ : idle_;
+        pose.x = player_.run_frame() * pose.w;
+        const float player_width = player_height * pose.w / pose.h;
         const SDL_FRect destination{(screen_width - player_width) * 0.5f,
                                     ground_top - player_height, player_width, player_height};
-        require_sdl(SDL_RenderTextureRotated(renderer, sprite_.texture.get(), &sprite_.bounds,
+        require_sdl(SDL_RenderTextureRotated(renderer, artwork.texture.get(), &pose,
                                             &destination, 0, nullptr, player_.facing()),
                     "Draw player");
         require_sdl(SDL_RenderPresent(renderer), "Present frame");
@@ -255,7 +249,8 @@ private:
     std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer_{nullptr, SDL_DestroyRenderer};
     bool vsync_enabled_ = false;
     std::filesystem::path asset_directory_;
-    Image sprite_;
+    Image idle_;
+    Image run_sheet_;
     Image background_;
     Player player_;
 };

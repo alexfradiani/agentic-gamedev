@@ -11,3 +11,9 @@ Incorporate the best coding practices for these.
 The first target is an executable for a macOS system.
 
 When specs are implemented, the results go in the Output folder.
+
+## Spec formatting
+
+Write each short description on its own source line.
+Keep lines short and group related descriptions in the same paragraph.
+Separate groups with a blank line.

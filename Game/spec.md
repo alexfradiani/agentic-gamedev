@@ -1,6 +1,10 @@
 # Game
 
-The game starts fullscreen and displays a side-view scene with a player standing on the ground. Holding Left or Right moves the player through the world and scrolls the scene. The player has a single pose and stands at a fixed ground height.
+The game starts fullscreen and displays a side-view scene with a player standing on the ground.
+Holding Left or Right moves the player through the world.
+The running animation plays and the scene scrolls while the player moves.
+The player returns to the standing pose when movement stops.
+The player stays at a fixed ground height.
 
 Pressing Esc closes the game.
 
@@ -8,10 +12,26 @@ Pressing Esc closes the game.
 - [Player](Player/spec.md)
 - [Scene](Scene/spec.md)
 
+## Shared timing
+
+Measure elapsed time with a monotonic clock.
+For each game update, use the same elapsed time in seconds for movement and animation.
+Movement speed and animation playback rate stay consistent across display refresh rates.
+
 ## Acceptance test
 
-1. Launch the game and verify that it opens fullscreen with the player centered horizontally and standing on the ground.
-2. Hold Right until the background wraps. Verify that it scrolls left without a visible gap or jump.
-3. Release Right and verify that scrolling stops.
-4. Hold Left until the background wraps in the other direction. Verify that it scrolls right without a visible gap or jump and that the player remains centered and grounded throughout.
-5. Press Esc and verify that the game closes.
+1. Launch the game and verify that it opens fullscreen.
+   The player should stand on the ground at the horizontal center.
+2. Hold Right through several run cycles and until the background wraps.
+   Verify that the animation loops smoothly.
+   The background should scroll left without a visible gap or jump.
+3. Switch directly to Left without an intermediate stationary update.
+   Verify that the player mirrors without resetting the animation cycle.
+   The background should wrap cleanly in the other direction.
+4. Release Left and verify that scrolling stops.
+   The standing pose should return immediately, facing left.
+   Verify that holding both arrows also produces the standing pose.
+5. Verify that the player stays centered throughout the test.
+   The switch between standing and running should cause no visible shift.
+   The feet should meet the ground line in contact poses.
+6. Press Esc and verify that the game closes.
