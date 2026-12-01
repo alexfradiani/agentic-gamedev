@@ -12,13 +12,13 @@ Pressing Esc closes the game.
 - [Player](Player/spec.md)
 - [Scene](Scene/spec.md)
 
-## Shared timing
+## Shared Timing
 
 Measure elapsed time with a monotonic clock.
 For each game update, use the same elapsed time in seconds for movement and animation.
 Movement speed and animation playback rate stay consistent across display refresh rates.
 
-## Acceptance test
+## Acceptance Test
 
 1. Launch the game and verify that it opens fullscreen.
    The player should stand on the ground at the horizontal center.

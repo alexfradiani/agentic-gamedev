@@ -1,13 +1,13 @@
 # Assets
 
-## Pre-build asset preparation
+## Pre-Build Asset Preparation
 
 The idle PNG contains one player frame.
 The run sheet contains eight equal-sized frames in one row, in playback order from left to right.
 The sheet has no gaps or outer margins.
 Every player frame has the same dimensions, transparency, and character scale, and faces right.
 
-### Ground anchor
+### Ground Anchor
 
 Every player frame, idle or running, uses the midpoint of its bottom edge as the ground anchor.
 The idle soles and the planted foot in each ground-contact pose meet the bottom edge.
@@ -16,7 +16,7 @@ Each pose fits entirely within its frame.
 The executable’s `Assets/` directory must contain the three PNGs listed below.
 In this project, that directory is `Output/Assets/`.
 
-## Runtime loading
+## Runtime Loading
 
 At startup, load these paths relative to the executable's directory.
 The game can launch from any working directory.
