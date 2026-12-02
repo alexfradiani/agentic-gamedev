@@ -1,5 +1,6 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <box2d/box2d.h>
 
 #include <cmath>
 #include <cstdlib>
@@ -27,6 +28,26 @@ public:
 
     VideoSession(const VideoSession&) = delete;
     VideoSession& operator=(const VideoSession&) = delete;
+};
+
+class PhysicsWorld {
+public:
+    PhysicsWorld()
+    {
+        const b2WorldDef definition = b2DefaultWorldDef();
+        world_ = b2CreateWorld(&definition);
+        if (!b2World_IsValid(world_)) {
+            throw std::runtime_error("Create Box2D world failed");
+        }
+    }
+
+    ~PhysicsWorld() { b2DestroyWorld(world_); }
+
+    PhysicsWorld(const PhysicsWorld&) = delete;
+    PhysicsWorld& operator=(const PhysicsWorld&) = delete;
+
+private:
+    b2WorldId world_{};
 };
 
 using Texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
@@ -245,6 +266,7 @@ private:
     }
 
     VideoSession video_;
+    PhysicsWorld physics_;
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window_{nullptr, SDL_DestroyWindow};
     std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer_{nullptr, SDL_DestroyRenderer};
     bool vsync_enabled_ = false;

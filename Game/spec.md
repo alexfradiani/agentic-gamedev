@@ -9,6 +9,7 @@ The player stays at a fixed ground height.
 Pressing Esc closes the game.
 
 - [Assets](Assets/spec.md)
+- [Physics](Physics/spec.md)
 - [Player](Player/spec.md)
 - [Scene](Scene/spec.md)
 
@@ -19,6 +20,11 @@ For each game update, use the same elapsed time in seconds for movement and anim
 Movement speed and animation playback rate stay consistent across display refresh rates.
 
 ## Acceptance Test
+
+Verify that the macOS build links Box2D.
+Verify that startup creates a physics world containing the static ground body and its box shape.
+Verify that the top edge of the box shape aligns with the visible ground line.
+Verify that the world is destroyed when the game exits on Esc.
 
 1. Launch the game and verify that it opens fullscreen.
    The player should stand on the ground at the horizontal center.
