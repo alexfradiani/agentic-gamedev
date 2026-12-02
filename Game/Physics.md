@@ -24,7 +24,7 @@ The circle's restitution makes each bounce lower than the last until the ball se
 
 ## Simulation Timing
 
-Use the [shared elapsed time](../spec.md#shared-timing) to advance physics in fixed 60 Hz steps.
+Use the [shared elapsed time](../Game.md#shared-timing) to advance physics in fixed 60 Hz steps.
 Advance the ball while it is awake, even when the player is idle.
 
 ## World Coordinates

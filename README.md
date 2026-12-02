@@ -32,6 +32,6 @@ Hold **Left** or **Right** to move. Release to stop, and press **Esc** to quit.
 
 ## Project Layout
 
-- [Game/spec.md](Game/spec.md) defines the milestone and its manual acceptance test.
+- [Game.md](Game.md) defines the milestone and its manual acceptance test.
 - [Output/main.cpp](Output/main.cpp) contains the game implementation.
 - [Output/Assets](Output/Assets) contains the player and background PNGs.

@@ -8,10 +8,10 @@ The player stays at a fixed ground height.
 
 Pressing Esc closes the game.
 
-- [Assets](Assets/spec.md)
-- [Physics](Physics/spec.md)
-- [Player](Player/spec.md)
-- [Scene](Scene/spec.md)
+- [Assets](Game/Assets.md)
+- [Physics](Game/Physics.md)
+- [Player](Game/Player.md)
+- [Scene](Game/Scene.md)
 
 ## Shared Timing
 

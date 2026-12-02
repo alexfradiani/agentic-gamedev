@@ -2,7 +2,9 @@
 
 Build a small proof of concept for game development using a spec-driven approach.
 
-Follow the spec file in each folder. Apply basic object-oriented principles when implementing the spec. Prioritize performance and memory safety.
+Start with `Game.md` and follow the relevant specs it links to.
+Apply basic object-oriented principles when implementing the spec.
+Prioritize performance and memory safety.
 
 ## Globals
 
@@ -13,6 +15,9 @@ The first target is an executable for a macOS system.
 When specs are implemented, the results go in the Output folder.
 
 ## Spec Formatting
+
+Name each spec after its subject, such as `Something.md`.
+Place related specs in a directory named for their parent subject, such as `Something/AThing.md`.
 
 Write each short description on its own source line.
 Keep lines short and group related descriptions in the same paragraph.
