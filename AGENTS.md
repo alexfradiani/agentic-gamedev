@@ -20,3 +20,10 @@ Separate groups with a blank line.
 
 Use title case for all Markdown headings.
 Capitalize principal words and the first and last words of each heading.
+
+## Change Reporting
+
+For each spec change, list the affected lines and link each section to its first changed line.
+State expected behavior and acceptance checks precisely enough for review from the specs.
+Summarize implementation changes and verification results.
+List source code lines when the user asks to review the code.

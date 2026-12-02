@@ -2,11 +2,14 @@
 #include <SDL3/SDL_main.h>
 #include <box2d/box2d.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -32,13 +35,37 @@ public:
 
 class PhysicsWorld {
 public:
-    PhysicsWorld()
+    static constexpr float ball_radius = 0.24f;
+
+    PhysicsWorld() : PhysicsWorld(b2DefaultWorldDef())
     {
-        const b2WorldDef definition = b2DefaultWorldDef();
-        world_ = b2CreateWorld(&definition);
-        if (!b2World_IsValid(world_)) {
-            throw std::runtime_error("Create Box2D world failed");
+        b2BodyDef ground_definition = b2DefaultBodyDef();
+        constexpr float ground_half_height = 0.5f;
+        ground_definition.type = b2_staticBody;
+        ground_definition.position = {0.0f, -ground_half_height};
+        const b2BodyId ground = b2CreateBody(world_, &ground_definition);
+        const b2Polygon box = b2MakeBox(10.0f, ground_half_height);
+        const b2ShapeDef shape_definition = b2DefaultShapeDef();
+        if (!b2Body_IsValid(ground) ||
+            !b2Shape_IsValid(b2CreatePolygonShape(ground, &shape_definition, &box))) {
+            throw std::runtime_error("Create Box2D ground failed");
         }
+
+        b2BodyDef ball_definition = b2DefaultBodyDef();
+        ball_definition.type = b2_dynamicBody;
+        ball_definition.position = {1.4f, 7.0f};
+        ball_ = b2CreateBody(world_, &ball_definition);
+        if (!b2Body_IsValid(ball_)) {
+            throw std::runtime_error("Create Box2D ball failed");
+        }
+
+        const b2Circle circle{{0.0f, 0.0f}, ball_radius};
+        const b2ShapeId ball_shape = b2CreateCircleShape(ball_, &shape_definition, &circle);
+        if (!b2Shape_IsValid(ball_shape)) {
+            throw std::runtime_error("Create Box2D ball shape failed");
+        }
+        b2Shape_SetRestitution(ball_shape, 0.62f);
+        previous_ball_position_ = ball_definition.position;
     }
 
     ~PhysicsWorld() { b2DestroyWorld(world_); }
@@ -46,14 +73,74 @@ public:
     PhysicsWorld(const PhysicsWorld&) = delete;
     PhysicsWorld& operator=(const PhysicsWorld&) = delete;
 
+    bool ball_awake() const { return b2Body_IsAwake(ball_); }
+
+    void advance(double seconds)
+    {
+        if (!ball_awake()) {
+            return;
+        }
+        // Bound catch-up work after a long stall.
+        accumulated_seconds_ += std::min(seconds, 0.25);
+        while (accumulated_seconds_ >= step_seconds) {
+            previous_ball_position_ = b2Body_GetPosition(ball_);
+            b2World_Step(world_, static_cast<float>(step_seconds), 4);
+            accumulated_seconds_ -= step_seconds;
+        }
+    }
+
+    b2Vec2 ball_position() const
+    {
+        const b2Vec2 current = b2Body_GetPosition(ball_);
+        if (!ball_awake()) {
+            return current;
+        }
+        const float fraction = static_cast<float>(accumulated_seconds_ / step_seconds);
+        return {std::lerp(previous_ball_position_.x, current.x, fraction),
+                std::lerp(previous_ball_position_.y, current.y, fraction)};
+    }
+
 private:
+    explicit PhysicsWorld(const b2WorldDef& definition) : world_(b2CreateWorld(&definition))
+    {
+        if (!b2World_IsValid(world_)) {
+            throw std::runtime_error("Create Box2D world failed");
+        }
+    }
+
+    static constexpr double step_seconds = 1.0 / 60.0;
     b2WorldId world_{};
+    b2BodyId ball_{};
+    b2Vec2 previous_ball_position_{};
+    double accumulated_seconds_ = 0.0;
 };
 
 using Texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
 using Surface = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>;
 
 constexpr double world_height = 720.0;
+constexpr double world_units_per_meter = 100.0;
+
+void draw_circle(SDL_Renderer* renderer, SDL_FPoint center, float radius)
+{
+    constexpr std::size_t segments = 32;
+    static const auto unit_circle = [] {
+        std::array<SDL_FPoint, segments + 1> points{};
+        for (std::size_t i = 0; i < segments; ++i) {
+            const float angle = 2.0f * std::numbers::pi_v<float> * i / segments;
+            points[i] = {std::cos(angle), std::sin(angle)};
+        }
+        points.back() = points.front();
+        return points;
+    }();
+
+    auto points = unit_circle;
+    for (auto& point : points) {
+        point = {center.x + point.x * radius, center.y + point.y * radius};
+    }
+    require_sdl(SDL_RenderLines(renderer, points.data(), static_cast<int>(points.size())),
+                "Draw ball outline");
+}
 
 double wrap_offset(double position, double period)
 {
@@ -142,7 +229,8 @@ public:
         for (;;) {
             SDL_Event event{};
             bool received = false;
-            if (!player_.running()) {
+            const bool scene_moving = player_.running() || physics_.ball_awake();
+            if (!scene_moving) {
                 require_sdl(SDL_WaitEvent(&event), "Wait for input");
                 received = true;
             } else {
@@ -157,10 +245,12 @@ public:
             }
 
             const Uint64 now = SDL_GetTicksNS();
-            player_.advance(static_cast<double>(now - previous) / SDL_NS_PER_SECOND);
+            const double seconds = static_cast<double>(now - previous) / SDL_NS_PER_SECOND;
+            player_.advance(seconds);
+            physics_.advance(seconds);
             previous = now;
 
-            bool redraw = player_.running();
+            bool redraw = scene_moving;
             while (received) {
                 switch (event.type) {
                 case SDL_EVENT_QUIT:
@@ -251,6 +341,18 @@ private:
         require_sdl(SDL_SetRenderDrawColor(renderer, 155, 155, 155, 255), "Set ground edge color");
         require_sdl(SDL_RenderLine(renderer, 0, ground_top, screen_width, ground_top),
                     "Draw ground edge");
+
+        const b2Vec2 ball = physics_.ball_position();
+        const double pixels_per_meter = world_units_per_meter * pixels_per_unit;
+        const float ball_radius = static_cast<float>(PhysicsWorld::ball_radius * pixels_per_meter);
+        const SDL_FPoint ball_center{
+            static_cast<float>((ball.x * world_units_per_meter - camera_left) * pixels_per_unit),
+            ground_top - static_cast<float>(ball.y * pixels_per_meter)};
+        if (ball_center.x + ball_radius >= 0 && ball_center.x - ball_radius <= screen_width &&
+            ball_center.y + ball_radius >= 0 && ball_center.y - ball_radius <= screen_height) {
+            require_sdl(SDL_SetRenderDrawColor(renderer, 230, 230, 230, 255), "Set ball color");
+            draw_circle(renderer, ball_center, ball_radius);
+        }
 
         const float player_height = screen_height * 0.16f;
         SDL_FRect pose = idle_.bounds;

@@ -16,21 +16,24 @@ Pressing Esc closes the game.
 ## Shared Timing
 
 Measure elapsed time with a monotonic clock.
-For each game update, use the same elapsed time in seconds for movement and animation.
+For each update, pass the same elapsed seconds to movement, animation, and physics.
 Movement speed and animation playback rate stay consistent across display refresh rates.
 
 ## Acceptance Test
 
 Verify that the macOS build links Box2D.
-Verify that startup creates a physics world containing the static ground body and its box shape.
+Verify that startup creates the static ground body and dynamic ball body with their shapes.
 Verify that the top edge of the box shape aligns with the visible ground line.
 Verify that the world is destroyed when the game exits on Esc.
 
 1. Launch the game and verify that it opens fullscreen.
    The player should stand on the ground at the horizontal center.
+   With no input, watch the ball fall into view, bounce off the ground line, and settle.
+   Each bounce should be lower than the last.
 2. Hold Right through several run cycles and until the background wraps.
    Verify that the animation loops smoothly.
    The background should scroll left without a visible gap or jump.
+   The settled ball should scroll left with the ground.
 3. Switch directly to Left without an intermediate stationary update.
    Verify that the player mirrors without resetting the animation cycle.
    The background should wrap cleanly in the other direction.
